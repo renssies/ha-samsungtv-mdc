@@ -200,7 +200,6 @@ def _update_entry_configuration(
     )
     new_options = _merged_options(entry.options, settings)
     hass.config_entries.async_update_entry(entry, data=new_data, options=new_options)
-    hass.async_create_task(hass.config_entries.async_reload(entry.entry_id))
 
 
 def _masked_pin(pin: str | None) -> str:
