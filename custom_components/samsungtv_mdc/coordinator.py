@@ -11,6 +11,11 @@ from typing import TYPE_CHECKING, Any
 from async_timeout import timeout
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
+
+try:  # Home Assistant 2026.12+: logged at info level instead of error.
+    from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable
+except ImportError:  # pragma: no cover - older Home Assistant
+    UpdateFailedUnreachable = UpdateFailed
 from samsung_mdc import MDC, commands
 from samsung_mdc.exceptions import (
     MDCReadTimeoutError,
@@ -377,7 +382,12 @@ class SamsungMDCDataUpdateCoordinator(DataUpdateCoordinator[SamsungMDCState]):
                     if previous_state is not None:
                         self._last_status_success = False
                         return previous_state
-                    raise UpdateFailed(last_error) from last_error
+                    unreachable = isinstance(
+                        last_error,
+                        (MDCTimeoutError, MDCReadTimeoutError, OSError),
+                    )
+                    error_cls = UpdateFailedUnreachable if unreachable else UpdateFailed
+                    raise error_cls(last_error) from last_error
         except TimeoutError as err:
             self.logger.warning(
                 "MDC update exceeded %ss timeout; keeping last known state",
@@ -386,7 +396,7 @@ class SamsungMDCDataUpdateCoordinator(DataUpdateCoordinator[SamsungMDCState]):
             if previous_state is not None:
                 self._last_status_success = False
                 return previous_state
-            raise UpdateFailed(err) from err
+            raise UpdateFailedUnreachable(err) from err
         self._last_status_success = status_success
 
         power_state, volume, mute_state, input_source, *_ = status
